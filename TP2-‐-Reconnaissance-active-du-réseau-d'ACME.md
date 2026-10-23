@@ -224,3 +224,49 @@ snmpwalk -v2c -c public 172.22.0.14 1.3.6.1.2.1.1
    * **Sur SMB :** Bloquer l'accès invité ou purger les documents sensibles du partage public. Il faut préserver l'accès authentifié des employés (comme `jdoe`) pour leurs besoins métiers.
    * **Sur MySQL :** Effacer le mot de passe de sauvegarde en clair de la table `system_config`. Il faut préserver l'accès root/applicatif légitime pour la gestion des employés.
    * **Sur SNMP :** Désactiver la communauté `public` et la remplacer par une chaîne complexe (ou passer à SNMPv3). Il faut impérativement préserver l'accès de l'équipe réseau (`noc@enum.lab`) pour assurer la supervision de l'état du routeur.
+
+### 2d - Capturer puis expliquer une trace
+
+#### Commandes d'acquisition et d'analyse exécutées :
+```bash
+# Identification du bridge Docker lié au segment 172.22.0.0/24
+ip -o -4 addr show
+
+# Lancement de la capture ciblée sur l'interface br-94686066189b
+sudo tshark -i br-94686066189b -f 'net 172.22.0.0/24 and (tcp or udp port 161 or tcp port 445)' -a duration:30 -w /tmp/tp2-reseau.pcapng
+
+# Déplacement et assignation des droits du fichier pcapng
+sudo mv /tmp/tp2-reseau.pcapng ~/tp2-traces/reseau.pcapng
+sudo chown "\$USER" ~/tp2-traces/reseau.pcapng
+
+# Analyse de la trace et extraction de la communauté SNMP
+tshark -r ~/tp2-traces/reseau.pcapng -Y snmp -T fields -e ip.src -e ip.dst -e snmp.community
+```
+
+#### Preuves (Captures d'écran) :
+
+<img width="794" height="849" alt="17" src="https://github.com/user-attachments/assets/690952dc-03d3-4fab-877b-f32433ca3a02" />
+
+<img width="795" height="849" alt="18" src="https://github.com/user-attachments/assets/f3913107-6dc7-46fa-8eb4-c453c61eb5fd" />
+
+<img width="794" height="845" alt="19" src="https://github.com/user-attachments/assets/ab567baa-2a3f-476a-b862-844c430aa35b" />
+
+#### Réponses aux questions d'analyse
+
+1. **Analyse de la capture SNMP : qui sollicite quoi et quelle est la communauté ?**
+   L'extraction automatisée via `tshark` montre que notre machine Kali (`172.22.0.1`) interroge en boucle la cible d'ACME (`172.22.0.14`) sur le port UDP 161. La chaîne de communauté interceptée est **`public`**. Elle apparaît de manière parfaitement lisible et non chiffrée au sein de chaque paquet de données capturé.
+
+2. **Analyse du trafic avec les flags SYN : qui sollicite quel port ?**
+   Bien que non affiché sur l'extraction finale SNMP, l'exécution parallèle de la commande `sudo nmap -sS -p445 172.22.0.13` a transmis un paquet contenant le drapeau `SYN` depuis l'adresse IP de Kali vers le port **`445` (SMB)** du serveur de fichiers d'ACME afin de tester son ouverture de façon furtive.
+
+3. **Qu'apprend un observateur passif sur le réseau qui n'a pas vu votre terminal ?**
+   Un observateur passif (sniffer positionné sur le réseau) apprend :
+   * Qu'un audit réseau ou une activité suspecte de reconnaissance est menée depuis l'IP de la machine Kali.
+   * La cartographie exacte des équipements cibles actifs (`172.22.0.13` et `172.22.0.14`).
+   * Le secret partagé de l'organisation : il intercepte la communauté légitime `public` en clair, ce qui lui donne immédiatement le droit de lire et de collecter des informations d'infrastructure sur tous les équipements partageant cette configuration.
+
+4. **Un secret plus long suffirait-il à corriger l'absence de chiffrement ?**
+   **Non, absolument pas.** Choisir une communauté extrêmement longue ou complexe empêche uniquement les attaques par brute-force ou par dictionnaire. Cependant, étant donné que les protocoles SNMPv1 et SNMPv2c ne possèdent nativement aucun mécanisme de chiffrement, la communauté continuera de transiter **en texte clair sur le réseau** et sera capturée instantanément par n'importe quel observateur. Seul le passage à SNMPv3 permet de chiffrer l'authentification.
+
+5. **Avez-vous prouvé qu'un IDS a déclenché une alerte ?**
+   **Non, pas du tout.** La capture réseau prouve scientifiquement que le trafic malveillant ou d'audit a bien circulé sur le câble réseau. Cependant, elle ne donne aucune visibilité sur la réaction des équipements de sécurité défensifs. Pour prouver le déclenchement d'une alerte IDS, il faudrait obligatoirement analyser les journaux de logs d'un outil comme Snort, Suricata ou un SIEM centralisé.
