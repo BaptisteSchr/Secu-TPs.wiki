@@ -340,3 +340,30 @@ curl -sS --path-as-is 'http://127.0.0icons/.%2e/.%2e/.%2e/.%2e/etc/passwd'
 
 * **Vulnérabilité probable (déduite de la bannière) :** C'est une simple hypothèse basée sur le numéro de version visible (`2.4.49`). On suppose qu'elle est vulnérable, mais cela peut être un faux positif si l'administrateur a appliqué un correctif de sécurité manuellement sans modifier la bannière (*backporting*), ou si la configuration permissive requise n'est pas présente.
 * **Vulnérabilité confirmée (par le test) :** C'est une certitude technique indiscutable. Le test fonctionnel prouve de manière concrète que la faille est exploitable et produit l'impact recherché en contournant les protections en place.
+
+### Extension Bonus - Analyse des logs du serveur Apache
+
+#### Commande exécutée :
+```bash
+docker-compose -f apache-cve/docker-compose.yml logs --tail=30 apache
+```
+
+#### Preuve (Capture d'écran) :
+
+<img width="794" height="851" alt="22" src="https://github.com/user-attachments/assets/0bfa46e5-42d3-4923-90ff-e570bc13334d" />
+
+#### Analyse des traces trouvées dans les journaux :
+
+L'examen des journaux du conteneur permet d'identifier précisément la chronologie de notre audit et de retrouver la signature de l'attaque :
+
+1. **La requête ordinaire (Tentative de Path Traversal classique) :**
+   * **Horodatage :** `[23/Oct/2026:14:03:10 +0000]`
+   * **Trace :** `"GET /etc/passwd HTTP/1.1" 404 196`
+   * **Interprétation :** Le serveur a reçu une requête brute pour `/etc/passwd`. Le filtre de sécurité par défaut de l'application a bloqué l'accès ou n'a pas trouvé le fichier à la racine, renvoyant un code HTTP **404** (Not Found).
+
+2. **La requête forgée réussie (Exploitation de la CVE-2021-41773) :**
+   * **Horodatage :** `[23/Oct/2026:14:03:19 +0000]`
+   * **Trace :** `"GET /icons/.%2E/.%2E/.%2E/.%2E/etc/passwd HTTP/1.1" 200 962`
+   * **Interprétation :** Cette ligne confirme l'exploitation. L'attaquant a utilisé des points encodés (`.%2E/`). Le serveur a décodé la requête, a laissé remonter l'arborescence jusqu'au fichier système, et a renvoyé un code HTTP **200 OK** avec un contenu de 962 octets (le fichier `/etc/passwd`).
+
+*Note pour le défenseur :* Même si l'attaquant a encodé les points en minuscules (`%2e`), le serveur enregistre la trace dans ses logs en majuscules (`.%2E/`). C'est un excellent indicateur de compromission (IoC) à surveiller pour détecter des tentatives d'exploitation de cette faille.
