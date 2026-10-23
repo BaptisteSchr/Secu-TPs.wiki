@@ -70,3 +70,40 @@ Le script de vérification du laboratoire nous a indiqué la présence des servi
 
 5. **Comparaison du scan TCP vs scan UDP sur la cible SNMP (172.22.0.14) :**
    Le scan TCP classique n'indiquait aucun service ou ne voyait pas le port 161 car SNMP fonctionne exclusivement au-dessus du protocole **UDP**. L'utilisation de l'option de scan UDP (`-sU`) était donc indispensable pour forcer Nmap à envoyer des paquets UDP spécifiques et obtenir une réponse du service SNMP d'ACME (`Host: enum-edge-router-01`).
+
+### 1d - Un script pour une question précise
+
+#### Commandes exécutées :
+```bash
+nmap -sC 172.21.0.10,11
+nmap -p6379 --script redis-info 172.21.0.13
+```
+
+#### Preuves (Captures d'écran) :
+
+<img width="796" height="851" alt="8" src="https://github.com/user-attachments/assets/3895d51d-55f6-4ae7-a928-e6ebe66eec63" />
+
+<img width="790" height="847" alt="9" src="https://github.com/user-attachments/assets/baeba3f9-0c0f-4c8e-a4a0-a50a9b49fe58" />
+
+
+#### Analyse des informations révélées par NSE (Nmap Scripting Engine)
+
+1. **Information nouvelle révélée sur le service Redis (172.21.0.13) :**
+   Le script `redis-info` a réussi à s'interconnecter directement avec le serveur sans aucune barrière de sécurité. Il révèle des détails précis : la version exacte du produit (`7.4.11`), le système d'exploitation sous-jacent (`Linux 6.19.14+kali-amd64`), l'identifiant du processus (`Process ID: 1`) et la configuration de réplication (`Role: master`).
+   * **Nature de l'information :** Il s'agit d'une information de **configuration permissive**. L'absence de mécanisme d'authentification obligatoire (`requirepass` non configuré) permet à n'importe quel utilisateur distant d'extraire des métadonnées système et d'accéder potentiellement aux données en mémoire cache.
+
+2. **Information nouvelle révélée sur le service HTTP (172.21.0.10) :**
+   Le script de base a identifié l'activation d'une méthode HTTP considérée comme dangereuse : `Potentially risky methods: TRACE`.
+   * **Nature de l'information :** C'est une information de **configuration** et une **preuve de vulnérabilité potentielle** (sensible aux attaques de type *Cross-Site Tracking* ou vol de cookies de session).
+
+3. **Observations utiles pour un attaquant et un défenseur (Avant discussion) :**
+
+   * **Observation A : Le serveur Redis (172.21.0.13) est accessible de manière anonyme.**
+     * *Utilité pour l'attaquant :* Représente un vecteur d'attaque direct pour l'extraction de jetons de session, l'altération de données ou l'exécution de commandes.
+     * *Utilité pour le défenseur :* Indique une priorité de remédiation critique. Il faut modifier le fichier `redis.conf` pour y ajouter une directive d'authentification robuste et limiter l'écoute à l'interface de bouclage locale.
+     * *Ce que la preuve ne permet pas encore d'affirmer :* Le scan réseau brut ne permet pas de savoir si des secrets métiers ou des données confidentielles sont effectivement stockés en mémoire au moment de l'audit.
+
+   * **Observation B : La méthode HTTP TRACE est active sur le serveur Apache (172.21.0.10).**
+     * *Utilité pour l'attaquant :* Offre une opportunité d'exploiter des failles de navigateurs pour intercepter les en-têtes HTTP et les cookies d'authentification des utilisateurs.
+     * *Utilité pour le défenseur :* Met en évidence un besoin de durcissement de la configuration d'Apache en ajoutant la directive `TraceEnable off`.
+     * *Ce que la preuve ne permet pas encore d'affirmer :* On ne peut pas certifier qu'une exploitation est immédiatement réalisable sans analyser les mécanismes de protection complémentaires présents sur le poste du client final.
