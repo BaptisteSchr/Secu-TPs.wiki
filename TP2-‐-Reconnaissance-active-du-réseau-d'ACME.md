@@ -1,6 +1,6 @@
 # Audit de Sécurité Interne - ACME
 
-## Mission 1 — Cartographier et justifier ses observations
+## Mission 1 - Cartographier et justifier ses observations
 
 ### 1a - Qui répond ?
 
@@ -45,7 +45,7 @@ Le script de vérification du laboratoire nous a indiqué la présence des servi
 *   **Segment DMZ (172.21.0.0/24) :**
     *   **172.21.0.10** : Port `80/tcp` (open) | Service : `http` | Produit & Version : `Apache httpd 2.4.69 ((Unix))`
     *   **172.21.0.11** : Port `22/tcp` (open) | Service : `ssh` | Produit & Version : `OpenSSH 8.9p1 Ubuntu 3ubuntu0.18 (Ubuntu Linux; protocol 2.0)`
-    *   **172.21.0.13** : Port `6379/tcp` (open) | Service : `redis` | Produit & Version : `Redis key-value store 7.4.11` *(Découvert grâce au scan ciblé -p6379)*
+    *   **172.21.0.13** : Aucun port ouvert trouvé par le scan par défaut.
     *   **172.21.0.14** : Aucun port ouvert trouvé par le scan par défaut.
 *   **Segment LAN (172.22.0.0/24) :**
     *   **172.22.0.12** : Port `3306/tcp` (open) | Service : `mysql` | Produit & Version : `MySQL 8.0.43`
