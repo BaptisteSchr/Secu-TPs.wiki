@@ -270,3 +270,73 @@ tshark -r ~/tp2-traces/reseau.pcapng -Y snmp -T fields -e ip.src -e ip.dst -e sn
 
 5. **Avez-vous prouvé qu'un IDS a déclenché une alerte ?**
    **Non, pas du tout.** La capture réseau prouve scientifiquement que le trafic malveillant ou d'audit a bien circulé sur le câble réseau. Cependant, elle ne donne aucune visibilité sur la réaction des équipements de sécurité défensifs. Pour prouver le déclenchement d'une alerte IDS, il faudrait obligatoirement analyser les journaux de logs d'un outil comme Snort, Suricata ou un SIEM centralisé.
+
+## Mission 3 - Exploiter ou durcir un service exposé
+
+### 1. Identifier (Bannière et Vulnérabilité)
+
+#### Commandes exécutées :
+```bash
+docker-compose -f apache-cve/docker-compose.yml up -d
+curl -sS -I http://127.0.0.1:8080/
+```
+
+#### Analyse de la vulnérabilité :
+* **Produit et Version identifiés :** Le serveur web annonce explicitement la bannière `Server: Apache/2.4.49 (Unix)`.
+* **Vulnérabilité associée (`searchsploit apache 2.4.49`) :** Cette version précise est affectée par la faille critique **CVE-2021-41773**. Elle permet de réaliser un dépassement de répertoire (*Path Traversal*) et potentiellement une exécution de code à distance (*RCE*).
+* **Conditions de configuration requises :** La version seule ne suffit pas. L'avis de sécurité d'Apache précise qu'il faut également que la directive de contrôle d'accès `<Directory>` soit configurée de manière permissive avec l'option **`Require all granted`** sur l'ensemble du système de fichiers.
+
+---
+
+### 2. Comparer (Tests de requêtes)
+
+#### Commandes exécutées :
+```bash
+# Requête ordinaire (Bloquée / Introuvable)
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0etc/passwd
+
+# Requête exploitant le Path Traversal avec conservation des chemins bruts
+curl -sS --path-as-is 'http://127.0.0icons/.%2e/.%2e/.%2e/.%2e/etc/passwd'
+```
+
+#### Preuves (Captures d'écran) :
+
+<img width="794" height="849" alt="20" src="https://github.com/user-attachments/assets/6ac6960d-240f-46dd-bf38-292c42f8bca2" />
+
+<img width="798" height="851" alt="21" src="https://github.com/user-attachments/assets/7ddd232c-cb4c-4e04-9fce-e7c9a0523fb7" />
+
+#### Résultats constatés :
+* La requête ordinaire tente d'accéder directement au chemin et se voit rejeter par un code HTTP **`404`** (Not Found) car le fichier n'existe pas dans le dossier racine du site (`DocumentRoot`).
+* La requête forgée avec l'option `--path-as-is` et les caractères encodés contourne le filtre de sécurité de cette version. Elle aboutit à un code HTTP **`200 OK`** et affiche le contenu du fichier système sensible **`/etc/passwd`** du conteneur.
+
+---
+
+### 3. Expliquer (Mécanisme de l'attaque)
+
+* **Quel répertoire le serveur ne devait-il pas laisser atteindre ?**
+  Le serveur n'aurait jamais dû permettre à un client de sortir de la racine de son application web (`DocumentRoot`) pour naviguer librement dans l'arborescence du système de fichiers de l'hôte (notamment pour atteindre `/etc/passwd`).
+* **Pourquoi encoder un point en `%2e` ?**
+  Les développeurs d'Apache 2.4.49 ont ajouté une fonction de nettoyage pour bloquer explicitement la séquence classique de remontée `../`. Cependant, ils ont omis de vérifier la version URL-encodée. En convertissant le point `.` en sa valeur hexadécimale **`%2e`**, la séquence devient `.%2e/`. Elle passe à travers le filtre de détection initial, puis est décodée par le serveur juste avant l'accès au fichier, permettant la remontée de répertoire.
+* **Lien avec « encoder n'est pas chiffrer » (TP1) :**
+  Cela illustre parfaitement ce concept. L'encodage URL (`%2e`) est une simple convention technique de transport de caractères sur le Web. Il n'offre **aucune confidentialité**. N'importe quel parseur l'inverse instantanément. L'attaquant l'utilise ici comme un simple moyen de modifier la forme de sa chaîne pour tromper un filtre de sécurité mal programmé.
+
+---
+
+### 4. Conclure (Rapport d'audit)
+
+* **Preuve :** L'envoi de la requête HTTP construite `GET /icons/.%2e/.%2e/.%2e/.%2e/etc/passwd` force le serveur Apache 2.4.49 à retourner le contenu complet du fichier `/etc/passwd`.
+* **Impact réellement obtenu :** Fuite d'informations système critiques (*Information Disclosure* / *Path Traversal*). Cela permet de cartographier les utilisateurs locaux du conteneur (comme `root` ou `daemon`). **Attention :** cette preuve ne donne pas accès aux mots de passe (qui sont hachés séparément dans `/etc/shadow`) et ne démontre pas à elle seule l'obtention d'un accès interactif à la machine (*Reverse Shell* / contrôle du système).
+* **Correction recommandée :** Mettre immédiatement à jour le serveur HTTP Apache vers une version stable, maintenue et corrigée (version **2.4.51 ou supérieure**). Par ailleurs, il est recommandé de durcir la configuration globale en appliquant la directive par défaut restrictive suivante dans les fichiers de configuration :
+  ```apache
+  <Directory />
+      AllowOverride none
+      Require all denied
+  </Directory>
+  ```
+
+---
+
+### Avant la discussion : Différence entre vulnérabilité probable et confirmée
+
+* **Vulnérabilité probable (déduite de la bannière) :** C'est une simple hypothèse basée sur le numéro de version visible (`2.4.49`). On suppose qu'elle est vulnérable, mais cela peut être un faux positif si l'administrateur a appliqué un correctif de sécurité manuellement sans modifier la bannière (*backporting*), ou si la configuration permissive requise n'est pas présente.
+* **Vulnérabilité confirmée (par le test) :** C'est une certitude technique indiscutable. Le test fonctionnel prouve de manière concrète que la faille est exploitable et produit l'impact recherché en contournant les protections en place.
