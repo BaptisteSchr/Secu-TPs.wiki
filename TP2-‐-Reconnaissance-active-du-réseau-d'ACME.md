@@ -423,6 +423,8 @@ printf 'id; uname -n; exit\n' | nc -w 3 "\$MS" 6200
 
 <img width="795" height="847" alt="24" src="https://github.com/user-attachments/assets/cd248a0f-0d30-463f-806a-658692924543" />
 
+<img width="788" height="840" alt="26" src="https://github.com/user-attachments/assets/bf8d56eb-111f-4079-8716-622e5fcab5d6" />
+
 #### Réponses aux questions d'analyse
 
 1. **Quelle est la différence fondamentale entre ce shell et la lecture de fichier de la Mission 3 ?**
