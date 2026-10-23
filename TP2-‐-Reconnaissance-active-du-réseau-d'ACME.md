@@ -156,3 +156,39 @@ smbclient //172.22.0.13/staff -U 'jdoe%Summer2024!' -c 'ls; get staff_roster.txt
 
 5. **L'accès au partage public est-il forcément un défaut, ou cela dépend-il des documents qu'on décide d'y publier ?**
    L'existence d'un partage anonyme n'est pas un défaut en soi s'il est destiné à un usage informationnel global (ex: diffuser une charte d'utilisation informatique générale). Cependant, cela devient une mauvaise pratique s'il divulgue des informations d'ingénierie sociale ou des configurations internes (comme le nom de domaine interne `@enum.lab` ou l'existence du compte de service de sauvegarde), facilitant la préparation d'une attaque ciblée.
+
+### 2b - MySQL : inspection avec l'accès administrateur fourni
+
+#### Commandes et requêtes exécutées :
+```bash
+mysql -h 172.22.0.12 -u root -p'enumR0ot' --skip-ssl
+```
+```sql
+SHOW DATABASES;
+USE employees;
+SHOW TABLES;
+SELECT * FROM system_config;
+```
+
+#### Preuves (Captures d'écran) :
+
+<img width="792" height="849" alt="14" src="https://github.com/user-attachments/assets/9c40b4be-5330-4f60-8ff3-f08cffe60e2e" />
+
+<img width="795" height="849" alt="15" src="https://github.com/user-attachments/assets/f83d407f-5f00-48db-ad8c-63516f628a53" />
+
+#### Réponses aux questions d'analyse
+
+1. **Quelle donnée métier est sensible ?**
+   L'inspection des tables de la base de données montre la présence des tables `employees` (données nominatives du personnel) et `salaries` (informations financières et salariales). Ce sont des données métiers hautement sensibles soumises à la confidentialité et aux réglementations sur la protection des données (RGPD).
+
+2. **Quel secret technique est stocké de façon lisible ?**
+   La table `system_config` stocke de manière entièrement lisible plusieurs secrets d'infrastructure critiques :
+   * Le mot de passe de sauvegarde (`backup_pw`) : **`BaK-2024-c0ld!`**
+   * L'URL du portail d'administration interne : `https://enum.lab`
+
+3. **Reliez le compte mentionné dans SMB à la configuration de sauvegarde :**
+   Cette observation confirme rigoureusement l'alerte découverte dans le fichier SMB `staff_roster.txt`. L'identifiant `backup_user` correspond bien au compte de service **`adminservice`** repéré plus tôt, et son mot de passe associé n'a jamais été nettoyé de la base MySQL par les équipes opérationnelles.
+
+4. **Distinguez ce que vous avez prouvé et ce qui resterait à vérifier (Limites de la preuve) :**
+   * **Ce qui est prouvé :** Nous avons prouvé qu'un accès administrateur à la base de données permet d'extraire un mot de passe système en texte clair (`BaK-2024-c0ld!`) lié au compte `adminservice`.
+   * **Ce qui reste à vérifier :** Nous n'avons **pas encore validé** si ce mot de passe est toujours actif ou s'il permet de s'authentifier de manière croisée sur d'autres services du réseau (comme l'accès SSH de la machine `172.21.0.11` ou le portail d'administration `admin.enum.lab`).
