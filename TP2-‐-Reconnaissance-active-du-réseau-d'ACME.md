@@ -192,3 +192,35 @@ SELECT * FROM system_config;
 4. **Distinguez ce que vous avez prouvé et ce qui resterait à vérifier (Limites de la preuve) :**
    * **Ce qui est prouvé :** Nous avons prouvé qu'un accès administrateur à la base de données permet d'extraire un mot de passe système en texte clair (`BaK-2024-c0ld!`) lié au compte `adminservice`.
    * **Ce qui reste à vérifier :** Nous n'avons **pas encore validé** si ce mot de passe est toujours actif ou s'il permet de s'authentifier de manière croisée sur d'autres services du réseau (comme l'accès SSH de la machine `172.21.0.11` ou le portail d'administration `admin.enum.lab`).
+
+### 2c - SNMP : le profil d'un équipement
+
+#### Commande exécutée :
+```bash
+snmpwalk -v2c -c public 172.22.0.14 1.3.6.1.2.1.1
+```
+
+#### Preuves (Captures d'écran) :
+
+<img width="795" height="849" alt="16" src="https://github.com/user-attachments/assets/72348419-5f9a-41df-9133-f540d6e057fe" />
+
+#### Réponses aux questions d'analyse
+
+1. **Modèle, nom, contact et emplacement identifiés :**
+   * **Modèle/Description (`sysDescr.0`) :** `Cisco IOS Software, ENUM-2901 Software (15.7(3)M3), RELEASE SOFTWARE (fc2).`
+   * **Nom de la machine (`sysName.0`) :** `"enum-edge-router-01"`
+   * **Contact de l'administrateur (`sysContact.0`) :** `"noc@enum.lab"`
+   * **Emplacement physique (`sysLocation.0`) :** `"HQ Datacenter - Rack 12 - Edge Rack"`
+
+2. **Quelle information aiderait à préparer une attaque ?**
+   * **La version exacte de l'OS (`15.7(3)M3`) :** Elle permet à un attaquant de chercher des vulnérabilités connues (CVE) spécifiques à cette version de Cisco IOS afin de tenter de prendre le contrôle total du routeur.
+   * **L'emplacement physique précis (`Rack 12`) et le nom (`edge-router`) :** Ils confirment qu'il s'agit du routeur de bordure de l'entreprise (la passerelle principale), ce qui en fait une cible idéale pour une attaque par déni de service (DoS) ou pour de l'interception de trafic réseau.
+
+3. **Analyse des conditions d'accès et de protection adaptée (Objectif 2 & 3) :**
+   * **Condition d'accès actuelle :** L'accès se fait via un **secret partagé trivial** (la communauté par défaut `public`), qui agit comme un mot de passe universel non chiffré en SNMPv2c.
+   * **Protection adaptée :** Il faut migrer vers **SNMPv3** pour activer une authentification forte par utilisateur (SHA/MD5) ainsi que le chiffrement des messages (AES). De plus, l'accès réseau au port UDP 161 doit être restreint via un pare-feu pour n'autoriser que l'adresse IP du serveur de supervision légitime.
+
+4. **Avant la discussion : Correction minimale vs Accès légitime à préserver :**
+   * **Sur SMB :** Bloquer l'accès invité ou purger les documents sensibles du partage public. Il faut préserver l'accès authentifié des employés (comme `jdoe`) pour leurs besoins métiers.
+   * **Sur MySQL :** Effacer le mot de passe de sauvegarde en clair de la table `system_config`. Il faut préserver l'accès root/applicatif légitime pour la gestion des employés.
+   * **Sur SNMP :** Désactiver la communauté `public` et la remplacer par une chaîne complexe (ou passer à SNMPv3). Il faut impérativement préserver l'accès de l'équipe réseau (`noc@enum.lab`) pour assurer la supervision de l'état du routeur.
