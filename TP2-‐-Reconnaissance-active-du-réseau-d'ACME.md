@@ -2,7 +2,7 @@
 
 ## Mission 1 — Cartographier et justifier ses observations
 
-### 1a — Qui répond ?
+### 1a - Qui répond ?
 
 Afin de cartographier l'infrastructure interne d'ACME sans alerter inutilement d'éventuels systèmes de détection, un scan de découverte rapide (`Ping Scan`) a été effectué sur les deux segments Docker autorisés.
 
@@ -37,3 +37,36 @@ sudo nmap -sn 172.22.0.0/24
 Le script de vérification du laboratoire nous a indiqué la présence des services suivants : *Web, SSH, Redis, MySQL, SMB, SNMP*, ainsi qu'un *hôte discret sans aucun service*. 
 1. Les machines répertoriées ci-dessus se partagent ces différents rôles d'infrastructure réseau.
 2. L'une de ces adresses IP correspond à l'hôte discret. Il répond aux requêtes de niveau 3 (Ping), mais ne devrait exposer aucun port ouvert lors des étapes d'énumération suivantes.
+
+### 1b - Quels ports, quels services ?
+
+#### Carte finale des hôtes et services (Objectif 1)
+
+*   **Segment DMZ (172.21.0.0/24) :**
+    *   **172.21.0.10** : Port `80/tcp` (open) | Service : `http` | Produit & Version : `Apache httpd 2.4.69 ((Unix))`
+    *   **172.21.0.11** : Port `22/tcp` (open) | Service : `ssh` | Produit & Version : `OpenSSH 8.9p1 Ubuntu 3ubuntu0.18 (Ubuntu Linux; protocol 2.0)`
+    *   **172.21.0.13** : Port `6379/tcp` (open) | Service : `redis` | Produit & Version : `Redis key-value store 7.4.11` *(Découvert grâce au scan ciblé -p6379)*
+    *   **172.21.0.14** : Aucun port ouvert trouvé par le scan par défaut.
+*   **Segment LAN (172.22.0.0/24) :**
+    *   **172.22.0.12** : Port `3306/tcp` (open) | Service : `mysql` | Produit & Version : `MySQL 8.0.43`
+    *   **172.22.0.13** : Ports `139/tcp` & `445/tcp` (open) | Service : `netbios-ssn` & `microsoft-ds` | Produit & Version : `Samba smbd 4`
+    *   **172.22.0.14** : Port `161/udp` (open) | Service : `snmp` | Produit & Version : `SNMPv1 server; SNMP Laboratories SNMPv3 server (public)` *(Découvert avec le scan UDP -sU)*
+
+#### Réponses aux questions d'analyse
+
+1. **Peut-on dire qu'une machine est « sans service » si le scan TCP par défaut ne trouve rien ?**
+   Non, on ne peut pas l'affirmer. Par défaut, Nmap ne scanne que les **1000 ports TCP les plus courants**. Si un service tourne sur un port inhabituel (comme Redis sur le port 6379 qui est parfois exclu de la liste par défaut), ou s'il utilise le protocole **UDP** au lieu de TCP, le scan de base passera à côté.
+
+2. **Quelle cible reste discrète ?**
+   C'est l'IP **172.21.0.14** qui ne montre aucun port ouvert, même après vérification. C'est l'hôte discret mentionné au début du labo.
+
+3. **Pourquoi « hôte vivant » et « aucun port ouvert trouvé » ne se contredisent-ils pas ?**
+   Ils ne se contredisent pas car ils agissent à des couches différentes du modèle OSI :
+   * **Hôte vivant (Couche 3 - Réseau) :** La machine est allumée et sa pile réseau répond aux requêtes de niveau basse comme le protocole ICMP (Ping) ou ARP.
+   * **Aucun port ouvert (Couche 4 - Transport) :** Aucune application (service) n'écoute ou n'accepte de connexions sur les ports spécifiques qui ont été testés par l'attaquant.
+
+4. **Avez-vous testé tous les ports et UDP ?**
+   Non, nous n'avons testé qu'une sélection de 1000 ports TCP, plus le port TCP spécifique 6379, et un seul port UDP (le port 161). Pour être totalement exhaustif, il aurait fallu tester l'intégralité des 65535 ports en TCP (`-p-`) et faire un balayage complet en UDP (`-sU`), ce qui prendrait beaucoup plus de temps (limite du scan).
+
+5. **Comparaison du scan TCP vs scan UDP sur la cible SNMP (172.22.0.14) :**
+   Le scan TCP classique n'indiquait aucun service ou ne voyait pas le port 161 car SNMP fonctionne exclusivement au-dessus du protocole **UDP**. L'utilisation de l'option de scan UDP (`-sU`) était donc indispensable pour forcer Nmap à envoyer des paquets UDP spécifiques et obtenir une réponse du service SNMP d'ACME (`Host: enum-edge-router-01`).
