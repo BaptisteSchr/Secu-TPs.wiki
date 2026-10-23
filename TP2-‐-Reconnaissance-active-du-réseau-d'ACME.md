@@ -71,6 +71,35 @@ Le script de vérification du laboratoire nous a indiqué la présence des servi
 5. **Comparaison du scan TCP vs scan UDP sur la cible SNMP (172.22.0.14) :**
    Le scan TCP classique n'indiquait aucun service ou ne voyait pas le port 161 car SNMP fonctionne exclusivement au-dessus du protocole **UDP**. L'utilisation de l'option de scan UDP (`-sU`) était donc indispensable pour forcer Nmap à envoyer des paquets UDP spécifiques et obtenir une réponse du service SNMP d'ACME (`Host: enum-edge-router-01`).
 
+### 1c - Comparer deux façons de scanner (SYN vs TCP Connect)
+
+#### Commandes de comparaison exécutées :
+```bash
+sudo nmap -sS -p22,80 172.21.0.11
+nmap -sT -p22,80 172.21.0.11
+```
+
+#### Preuve (Capture d'écran) :
+
+<img width="792" height="849" alt="25" src="https://github.com/user-attachments/assets/5e170042-70b1-4c27-9813-a9b1b8a96a43" />
+
+#### Réponses aux questions d'analyse
+
+1. **Les ports trouvés changent-ils ?**
+   **Non, les ports découverts restent strictement identiques.** Dans les deux cas, le port `22/tcp` est identifié comme ouvert (*open*) et le port `80/tcp` comme fermé (*closed*). Le choix de la méthode de scan modifie la technique d'interrogation réseau, mais pas l'état physique réel du service sur l'hôte.
+
+2. **Lequel nécessite des privilèges pour fabriquer les paquets ?**
+   C'est le **scan SYN (`-sS`)** qui requiert obligatoirement les privilèges d'administration (`sudo`).
+   * *Explication :* Pour réaliser un scan SYN, Nmap doit forger des paquets bruts (*raw packets*) personnalisés et manipuler manuellement les drapeaux (*flags*) de l'en-tête TCP. Le scan TCP Connect (`-sT`), en revanche, utilise l'appel système standard `connect()` fourni de base par le noyau Linux, qui est accessible à n'importe quel utilisateur sans privilèges.
+
+3. **Qu'est-ce qui change dans l'établissement de la connexion ?**
+   * **Scan SYN (`-sS`) [Half-Open Scan] :** Nmap envoie un paquet avec le drapeau `SYN`. Si le port est ouvert, la cible répond par un `SYN-ACK`. À cet instant précis, Nmap envoie immédiatement un paquet `RST` (Reset) pour détruire la connexion. Le processus de connexion (Handshake TCP) est interrompu avant d'être finalisé, d'où le terme de scan "semi-ouvert".
+   * **Scan TCP Connect (`-sT`) :** Nmap utilise l'OS pour effectuer le **Handshake TCP complet en 3 voies** (`SYN` -> `SYN-ACK` -> `ACK`). La connexion réseau est pleinement établie avec le système d'exploitation de la cible, puis Nmap la referme immédiatement.
+
+4. **Une trace absente des logs applicatifs signifie-t-elle forcément que le réseau n'a rien vu ?**
+   **Absolument pas.** C'est l'atout principal du scan SYN (qualifié de "clandestin" ou "furtif"). Vu que la connexion TCP n'est jamais finalisée, la couche application (comme le service OpenSSH) n'est jamais notifiée et **n'écrit rien dans ses fichiers de logs applicatifs**.
+   En revanche, **au niveau de la couche réseau, le trafic est 100% visible**. Les paquets transitent sur le câble et n'importe quel pare-feu, système de détection d'intrusion réseau (NIDS) ou outil de capture de paquets (comme le processus `tcpdump` ou `tshark` que nous avons manipulé) intercepte et journalise parfaitement ce comportement.
+
 ### 1d - Un script pour une question précise
 
 #### Commandes exécutées :
