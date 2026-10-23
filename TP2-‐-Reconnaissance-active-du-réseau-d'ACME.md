@@ -107,3 +107,46 @@ nmap -p6379 --script redis-info 172.21.0.13
      * *Utilité pour l'attaquant :* Offre une opportunité d'exploiter des failles de navigateurs pour intercepter les en-têtes HTTP et les cookies d'authentification des utilisateurs.
      * *Utilité pour le défenseur :* Met en évidence un besoin de durcissement de la configuration d'Apache en ajoutant la directive `TraceEnable off`.
      * *Ce que la preuve ne permet pas encore d'affirmer :* On ne peut pas certifier qu'une exploitation est immédiatement réalisable sans analyser les mécanismes de protection complémentaires présents sur le poste du client final.
+
+## Mission 2 — Faire parler les services
+
+### 2a — SMB : qu'est-ce qui change avec un compte ?
+
+#### Commandes exécutées (Accès Anonyme) :
+```bash
+smbclient -L //172.22.0.13 -U '%' -N
+smbclient //172.22.0.13/public -U '%' -N -c 'ls; get policy.txt -'
+smbclient //172.22.0.13/staff -U '%' -N -c 'ls'
+```
+
+#### Commande exécutée (Accès Authentifié) :
+```bash
+smbclient //172.22.0.13/staff -U 'jdoe%Summer2024!' -c 'ls; get staff_roster.txt -'
+```
+
+#### Preuves (Captures d'écran) :
+![Liste des partages SMB et lecture de policy.txt](images/image_PsV-4a.png)
+![Refus accès anonyme sur staff](images/image_CxRsdE.png)
+![Accès authentifié et lecture de staff_roster.txt](images/image_WJ2MXB.png)
+
+#### 🔍 Réponses aux questions d'analyse
+
+1. **Quels partages existent ? Lequel se lit en invité ?**
+   Les partages découverts sont `public`, `staff` et `IPC$`. Le partage `public` est entièrement lisible en mode invité (sans mot de passe). Le partage `staff` renvoie quant à lui un refus d'accès légitime (`NT_STATUS_ACCESS_DENIED`) en mode anonyme.
+
+2. **Notez les informations utiles que le document `policy.txt` révèle :**
+   Le fichier `policy.txt` (intitulé *EnumCorp Acceptable Use Policy*) nous apprend deux informations d'infrastructure cruciales :
+   * Les sauvegardes nocturnes sont opérées par un compte de service nommé **`adminservice`** (`adminservice@enum.lab`).
+   * Les équipes de gestion réseau partagent une adresse de contact centralisée : `noc@enum.lab`.
+
+3. **Qu'obtenez-vous de plus avec le compte fourni ?**
+   L'authentification à l'aide de l'identifiant `jdoe` et du mot de passe `Summer2024!` lève la restriction de sécurité sur le partage `//172.22.0.13/staff`. Elle permet d'accéder à l'annuaire interne partiel de l'entreprise (`staff_roster.txt`), révélant l'existence de comptes utilisateurs nominatifs : `jdoe` (Jane Doe), `asmith` (Alex Smith), et `mharrison` (Marcus Harrison).
+
+4. **Quel compte de service apparaît dans les documents ?**
+   C'est le compte **`adminservice`** (Backup Service Acct IT) qui réapparaît. La note de rappel (*Reminders*) du fichier `staff_roster.txt` nous livre une faille majeure :
+   > *« Le mot de passe de sauvegarde est conservé dans le gestionnaire de mots de passe de l'équipe sous ce compte - il ne doit PAS non plus être stocké dans la table `system_config` de MySQL (merci de nettoyer ça). »*
+   
+   Cette note confirme qu'un mot de passe critique lié au compte `adminservice` a probablement été stocké par erreur (ou historique) dans la base de données **MySQL** de l'entreprise. C'est une piste d'attaque prioritaire pour la suite.
+
+5. **L'accès au partage public est-il forcément un défaut, ou cela dépend-il des documents qu'on décide d'y publier ?**
+   L'existence d'un partage anonyme n'est pas un défaut en soi s'il est destiné à un usage informationnel global (ex: diffuser une charte d'utilisation informatique générale). Cependant, cela devient une mauvaise pratique s'il divulgue des informations d'ingénierie sociale ou des configurations internes (comme le nom de domaine interne `@enum.lab` ou l'existence du compte de service de sauvegarde), facilitant la préparation d'une attaque ciblée.
