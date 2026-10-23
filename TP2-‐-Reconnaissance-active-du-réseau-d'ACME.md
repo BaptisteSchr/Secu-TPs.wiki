@@ -108,9 +108,9 @@ nmap -p6379 --script redis-info 172.21.0.13
      * *Utilité pour le défenseur :* Met en évidence un besoin de durcissement de la configuration d'Apache en ajoutant la directive `TraceEnable off`.
      * *Ce que la preuve ne permet pas encore d'affirmer :* On ne peut pas certifier qu'une exploitation est immédiatement réalisable sans analyser les mécanismes de protection complémentaires présents sur le poste du client final.
 
-## Mission 2 — Faire parler les services
+## Mission 2 - Faire parler les services
 
-### 2a — SMB : qu'est-ce qui change avec un compte ?
+### 2a - SMB : qu'est-ce qui change avec un compte ?
 
 #### Commandes exécutées (Accès Anonyme) :
 ```bash
@@ -125,11 +125,17 @@ smbclient //172.22.0.13/staff -U 'jdoe%Summer2024!' -c 'ls; get staff_roster.txt
 ```
 
 #### Preuves (Captures d'écran) :
-![Liste des partages SMB et lecture de policy.txt](images/image_PsV-4a.png)
-![Refus accès anonyme sur staff](images/image_CxRsdE.png)
-![Accès authentifié et lecture de staff_roster.txt](images/image_WJ2MXB.png)
 
-#### 🔍 Réponses aux questions d'analyse
+<img width="797" height="849" alt="10" src="https://github.com/user-attachments/assets/b5843282-2dc1-4ba6-b0dd-83e01ce4a43f" />
+
+<img width="797" height="849" alt="11" src="https://github.com/user-attachments/assets/696b7e29-3e20-402b-bfba-f27a3eb633a1" />
+
+<img width="536" height="69" alt="12" src="https://github.com/user-attachments/assets/f7784162-a7e5-4b08-bedb-5ec908031560" />
+
+<img width="795" height="849" alt="13" src="https://github.com/user-attachments/assets/1396fcbc-069a-416e-8042-47efcccc8a1b" />
+
+
+#### Réponses aux questions d'analyse
 
 1. **Quels partages existent ? Lequel se lit en invité ?**
    Les partages découverts sont `public`, `staff` et `IPC$`. Le partage `public` est entièrement lisible en mode invité (sans mot de passe). Le partage `staff` renvoie quant à lui un refus d'accès légitime (`NT_STATUS_ACCESS_DENIED`) en mode anonyme.
