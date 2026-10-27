@@ -12,51 +12,58 @@ L'environnement de test a été déployé avec succès sur la machine Kali Linux
 
 ## Mission 1 - La Vitrine ACME-BE
 
-### 1. Organigramme et informations de contact du site public
-En explorant les pages publiques de la vitrine, les profils des employés officiels ont été identifiés :
-* **Jean Lefevre** : CEO (Direction générale)
+### 1. Organigramme et informations de contact (Reconnaissance)
+En explorant les pages publiques et les métadonnées de la vitrine d'ACME-BE, l'organigramme de l'entreprise a pu être cartographié :
+* **Jean Lefevre** : CEO (Direction générale — Cible principale pour une fraude au CEO)
 * **Sophie Maes** : Responsable IT (Gestion de l'infrastructure et sécurité)
 * **Karim Haddad** : Développeur (Chargé des projets web)
+* **M. Vandenberghe** : Administrateur système (Découvert via la note de migration interne)
 
-**Format standard des adresses e-mail :** `p.nom@acme-be.example` (première lettre du prénom, point, nom de famille).
-* *Note : Grâce à cette convention, l'adresse e-mail probable du CEO est j.lefevre@acme-be.example.*
+**Format standard des adresses e-mail :** `p.nom@acme-be.example` (première lettre du prénom, point, nom de famille, domaine).
+* *Exemples générés :* `j.lefevre@acme-be.example`, `s.maes@acme-be.example`, `k.haddad@acme-be.example`, `m.vandenberghe@acme-be.example`.
 
-### 2. Flags trouvés et fuites d'informations
-* 🚩 **Flag 1 (Dossier secret) :** `ACME{robots_cache_le_backup}`  
-  Trouvé en analysant le fichier public `http://localhost:8080/robots.txt` qui exposait par erreur une directive `Disallow: /interne-old/` menant vers l'ancienne page de sauvegarde de l'entreprise.
-* 🚩 **Flag 2 (Sécurité physique) :** `ACME{zoom_sur_le_post_it}`  
-  Découvert en inspectant visuellement la photo de l'équipe (`/files/equipe-2024.jpg`). Un post-it collé sur le tableau blanc en arrière-plan divulguait le mot de passe du réseau sans fil.
+### 2. Renseignements stratégiques et failles d'infrastructure
+L'analyse minutieuse des sources ouvertes (OSINT) a révélé deux opportunités critiques pour un attaquant :
+* **Indisponibilité temporelle (Fenêtre de tir) :** Le billet de blog indique que le CEO Jean Lefevre sera présent au salon *EuroElec de Munich du 17 au 20 novembre 2026*. Durant cette période, il est spécifié qu'il sera **joignable uniquement par e-mail**. C'est le moment parfait pour déclencher une fraude au CEO, car aucune vérification téléphonique directe ne sera facilement réalisable par les équipes.
+* **Faiblesse d'architecture d'authentification :** Une note technique interne révèle que le **webmail**, le **VPN** et les **sessions Windows** partagent tous le même couple identifiant/mot de passe, et que la double authentification (MFA) n'est pas encore activée. Compromettre un seul identifiant donne un accès total au système d'information.
+* **Empreinte matérielle :** L'analyse des métadonnées avec `exiftool` sur l'image publicitaire `siege.jpg` montre qu'elle a été prise par Sophie Maes avec un **iPhone 13** (version logicielle 16.3.1), donnant des indications sur la flotte mobile de l'entreprise.
 
-### 3. Réflexion : Publication volontaire vs Fuite
-La page équipe est publiée volontairement pour des besoins professionnels. Le dossier ancien et le mot de passe Wi-Fi sur le post-it sont des fuites involontaires. Cette différence est critique car les fuites offrent des accès directs à un attaquant sans nécessiter d'exploitation complexe.
+### 3. Flags trouvés et fuites d'informations
+* **Flag 1 (Dossier secret) :** `ACME{robots_cache_le_backup}`  
+  Trouvé en analysant le fichier public `http://localhost:8080/robots.txt` qui exposait une directive `Disallow: /interne-old/`. Cette URL menait vers une page d'ancienne sauvegarde contenant des notes techniques confidentielles de l'administration système.
+* **Flag 2 (Sécurité physique) :** `ACME{zoom_sur_le_post_it}`  
+  Découvert en inspectant visuellement la photo de l'équipe (`/files/equipe-2024.jpg`). Un post-it jaune collé sur le tableau blanc en arrière-plan divulguait publiquement le SSID (`ACME-Guest`) et le mot de passe du réseau sans fil destiné aux invités.
+
+### 4. Réflexion : Publication volontaire vs Fuite d'informations
+* **Publications volontaires :** La liste de l'équipe, la description des rôles, et les annonces d'événements (déplacement au salon). Ces éléments servent à la communication marketing et commerciale légitime de la PME.
+* **Fuites d'informations (Leaks) :** Le mot de passe Wi-Fi visible sur un post-it en arrière-plan d'une photo, les répertoires de développement obsolètes oubliés dans le fichier `robots.txt`, et les détails d'architecture d'authentification partagés sur une page non protégée.
+
+**Pourquoi la différence compte-t-elle ?**  
+Les publications volontaires permettent à un attaquant de dresser l'organigramme et de cibler les profils clés (comme le comptable ou le CEO). Les fuites d'informations, quant à elles, réduisent l'effort de l'attaquant en lui fournissant directement des données techniques (mots de passe, structures de comptes, faiblesses d'architecture). Exploiter ces erreurs de configuration ou négligences humaines permet de contourner les défenses technologiques sans déclencher d'alertes complexes.
 
 ---
 
 ## Mission 2 - Les fichiers parlent (Métadonnées)
 
-### 1. Extraction des données (Flags 3, 4, 5, 9)
-L'utilisation de l'outil `exiftool` sur les différents fichiers du blog a permis de récolter les éléments suivants :
-* 🚩 **Flag 3 (Adresse du siège d'ACME) :** Place de l'Université, 1348 Ottignies-Louvain-la-Neuve, Belgique.  
-  *Détails :* Coordonnées géographiques brutes extraites de la photo du siège (`50°40'09.84"N, 4°36'51.84"E`) puis décodées via Google Maps.
-* 🚩 **Flag 4 (Texte caché dans le PDF) :** `ACME{pdf_metadata_auteur}`  
-  Extrait directement du champ *Keywords* (mots-clés) du document `rapport-2025.pdf`.
-* 🚩 **Flag 5 (Outil de création) :** `Microsoft Word 2019`  
-  Identifié dans la ligne *Producer* des métadonnées du document `rapport_public.pdf` (généré par l'utilisateur `j.lefevre`).
-* 🚩 **Flag 9 (QR Code Wi-Fi) :** `ACME{qr_code_scanne}`  
-  Obtenu en analysant l'image du QR code de la section Wi-Fi à l'aide de l'outil `zbarimg`. La chaîne brute décodée contient la configuration d'accès : `WIFI:S:ACME-Guest;T:WPA;P:ACME{qr_code_scanne};;`.
+### 1. Réponses aux questions de l'énoncé
+* **Où se trouve le siège d'ACME ?**  
+  Le siège social d'ACME-BE se situe à la **Place de l'Université, 1348 Ottignies-Louvain-la-Neuve, Belgique**. Les coordonnées géographiques brutes (`50°40'09.84"N, 4°36'51.84"E`) ont été extraites de la photo du siège puis résolues via Google Maps.
+* **Qui a produit chaque document ? Avec quel outil ? Quand ?**  
+  * **`siege.jpg` :** Produit par **Sophie Maes** (`s.maes`) le **12 mars 2025 à 08:47:00** à l'aide d'un **iPhone 13** (version iOS 16.3.1).
+  * **`rapport-2025.pdf` :** Produit par l'utilisateur **`j.lefevre`** à l'aide de **Microsoft Word 2019**.
+  * **`equipe-2024.jpg` :** Produit par **Sophie Maes** (`s.maes`) le **28 novembre 2024 à 16:05:41** avec l'outil *ACME PhotoCam 2.0*.
+* **Une personne travaille chez ACME mais n'apparaît pas sur le site : qui ?**  
+  Il s'agit de **M. Vandenberghe, administrateur système** (découvert sous les initiales *MV* dans le fichier `notes.txt` puis formellement identifié sur la page secrète de sauvegarde `/interne-old/`).
+* **Pourquoi une photo de téléphone embarque-t-elle des coordonnées GPS ?**  
+  Les smartphones intègrent automatiquement les données de leur puce GPS interne dans les balises métadonnées **EXIF** des fichiers JPEG. Cette fonctionnalité sert initialement à trier les photos par lieu pour l'utilisateur, mais expose l'emplacement physique si elle n'est pas désactivée.
+* **Qu'est-ce qu'un fraudeur peut faire d'un nom de compte Windows ?**  
+  L'attaquant détient ainsi la moitié des identifiants nécessaires pour une intrusion. Il peut s'en servir pour mener des attaques par **Force Brute / Password Spraying** sur les services exposés (Webmail, VPN) ou crédibiliser une attaque d'ingénierie sociale (phishing) imitant une alerte de sécurité Windows.
 
-### 2. Réponses aux questions de réflexion
-* **L'employé masqué de l'organigramme :** Un quatrième utilisateur portant les initiales **MV** a été découvert dans les fichiers système (`notes.txt`). En recoupant avec la page `/interne-old/`, il s'agit de **M. Vandenberghe, administrateur système**, qui n'apparaît nulle part sur la vitrine publique.
-* **Pourquoi une photo de téléphone les coordonnées GPS ?** Les smartphones récents utilisent le module GPS intégré pour ajouter automatiquement des balises "EXIF" (métadonnées) aux images. Cela permet de géolocaliser précisément le lieu de la prise de vue si l'utilisateur n'a pas désactivé cette option de confidentialité.
-* **Qu'est-ce qu'un fraudeur peut faire d'un nom de compte Windows ?** Un attaquant peut utiliser des structures d'identifiants (comme `j.lefevre` ou `s.maes`) pour mener des attaques ciblées d'ingénierie sociale (phishing) ou pour exécuter des attaques de force brute / credential stuffing sur les portails d'accès externes de l'entreprise (comme leur VPN en cours de migration).
-
-### 3. Profils de la cible & Scénarios de Phishing
-* **Jean Lefevre (CEO) :** Grand utilisateur de Microsoft Word 2019. Absent du 17 au 20 novembre 2026 pour le salon EuroElec à Munich.
-  * *Scénario :* Un e-mail urgent simulant une alerte de licence Word expirée juste avant son départ à Munich, ou une fausse relance de l'organisation EuroElec demandant une validation de document.
-* **Sophie Maes (IT) :** En charge de l'infrastructure et de la migration critique du VPN.
-  * *Scénario :* Une fausse notification de support technique signalant une erreur de synchronisation majeure sur le nouveau serveur VPN.
-* **Karim Haddad (Développeur) :** Travaille activement sur le projet secret de nouveau site e-commerce de l'entreprise.
-  * *Scénario :* Un faux rapport de bug ou une alerte de sécurité GitHub concernant une dépendance logicielle corrompue dans le code du site e-commerce.
+### 2. Flags trouvés dans le cadre de la mission
+* **Flag 3 (Adresse du siège d'ACME) :** Place de l'Université, 1348 Ottignies-Louvain-la-Neuve, Belgique.
+* **Flag 4 (Texte caché dans le PDF) :** `ACME{pdf_metadata_auteur}` (trouvé dans le champ *Keywords* du document `rapport-2025.pdf`).
+* **Flag 5 (Outil de création) :** `Microsoft Word 2019` (identifié dans la section *Producer* du document `rapport-2025.pdf`).
+* **Flag 9 (QR Code Wi-Fi) :** `ACME{qr_code_scanne}` (obtenu en décodant l'image du QR Code via `zbarimg`).
 
 ---
 
